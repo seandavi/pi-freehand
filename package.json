@@ -1,0 +1,59 @@
+{
+	"name": "pi-freehand",
+	"version": "0.1.0",
+	"description": "FreeHand mode for pi: one bash tool, a minimal prompt, and a meter that rolls up usage from nested pi runs.",
+	"type": "module",
+	"license": "MIT",
+	"author": "Sean Davis (https://github.com/seandavi)",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/seandavi/pi-freehand.git"
+	},
+	"homepage": "https://github.com/seandavi/pi-freehand#readme",
+	"bugs": "https://github.com/seandavi/pi-freehand/issues",
+	"keywords": [
+		"pi-package",
+		"pi",
+		"freehand",
+		"agent",
+		"harness",
+		"coding-agent"
+	],
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"files": [
+		"src/**/*.ts",
+		"!src/**/*.test.ts",
+		"README.md",
+		"LICENSE",
+		"CHANGELOG.md",
+		"docs/assets"
+	],
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	},
+	"scripts": {
+		"check": "npm run typecheck && npm run lint && npm test",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"fix": "biome check --write .",
+		"test": "vitest run",
+		"test:watch": "vitest"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-coding-agent": "1.8.0",
+		"@types/node": "26.6.11",
+		"@vitest/coverage-v8": "5.1.2",
+		"typescript": "7.0.2",
+		"vitest": "5.1.2"
+	}
+}
