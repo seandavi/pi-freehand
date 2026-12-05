@@ -28,8 +28,8 @@
 models this beats harnesses that ship long prompts and dozens of tools, on score and on cost.
 
 `pi-freehand` brings that setup to pi as an extension you can switch on per run. It keeps the **shell** and the
-**meter**. Freehand's editable transcript (the model pruning its own context) is not implemented yet; see
-[Differences from Freehand](#differences-from-freehand).
+**meter**, and leaves out Freehand's editable transcript (the model pruning its own context), partly to keep the
+prompt cache intact; see [Why no memory editing](#why-no-memory-editing).
 
 <p align="center">
   <a href="https://microsoft.github.io/FreeHand/">
@@ -157,14 +157,25 @@ Unknown beats estimated beats known: one unknown child makes the total unknown.
 
 ## Differences from Freehand
 
-|                                     | [Freehand](https://github.com/microsoft/FreeHand)                                     | pi-freehand                                                                                                                                |
-| ----------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Prompt                              | [`prompt.md`](https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md) | The same text, minus the editable-context paragraph; the meter sentence mentions the budget when one is set                                |
-| One `bash` tool, model-set timeouts | yes                                                                                   | yes (pi's `bash` takes an optional `timeout`)                                                                                              |
-| Meter                               | after every turn                                                                      | after every turn, plus child runs, budget and depth                                                                                        |
-| Context                             | the model edits its own transcript file                                               | **not yet**; pi's compaction applies. To match Freehand's default, set `"compaction": { "enabled": false }` in `~/.pi/agent/settings.json` |
-| Nested agents                       | whatever the model runs                                                               | the same, with usage, budget and depth carried across process boundaries                                                                   |
-| Interfaces                          | Freehand's terminal, web and desktop apps                                             | pi's: TUI, print mode, JSON/RPC, and whatever else pi runs in                                                                              |
+|                                     | [Freehand](https://github.com/microsoft/FreeHand)                                     | pi-freehand                                                                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Prompt                              | [`prompt.md`](https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md) | The same text, minus the editable-context paragraph; the meter sentence mentions the budget when one is set                                                                                            |
+| One `bash` tool, model-set timeouts | yes                                                                                   | yes (pi's `bash` takes an optional `timeout`)                                                                                                                                                          |
+| Meter                               | after every turn                                                                      | after every turn, plus child runs, budget and depth                                                                                                                                                    |
+| Context                             | the model edits its own transcript file                                               | **left out** (append-only history, [see below](#why-no-memory-editing)); pi's compaction applies. To match Freehand's default, set `"compaction": { "enabled": false }` in `~/.pi/agent/settings.json` |
+| Nested agents                       | whatever the model runs                                                               | the same, with usage, budget and depth carried across process boundaries                                                                                                                               |
+| Interfaces                          | Freehand's terminal, web and desktop apps                                             | pi's: TUI, print mode, JSON/RPC, and whatever else pi runs in                                                                                                                                          |
+
+### Why no memory editing
+
+Freehand lets the model rewrite its own transcript. pi-freehand deliberately keeps history append-only, and the
+prompt cache is a large part of why. Providers cache the prompt as a prefix: each turn that only appends re-reads the
+earlier conversation from cache, at a fraction of the input price (5% for Claude Opus 5.5 and Sonnet 5.5, 10% for Haiku 5.5, in pi's catalog). An
+edit anywhere in the transcript changes the prefix from that point on, so the next request misses the cache for
+everything after the edit and pays to write it to cache again, at 1.25× the input price. In long runs most prompt tokens are cache reads (the
+meter's `% cached`), so a model that tidies its context often can easily spend more on lost cache than it saves in
+context. Freehand's paper reports that its runs still came out cheaper overall; whether that holds for pi and the
+models you use is an open question, and the meter is there to measure it. Editing may come later as an opt-in.
 
 Freehand's authors note it pays off **with frontier models**; with smaller models, a conventional harness did better
 in their tests. The same likely holds here.

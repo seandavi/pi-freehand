@@ -2,7 +2,8 @@
  * The system prompt, adapted from FreeHand's src/freehand/prompt.md
  * (https://github.com/microsoft/FreeHand, MIT, © Microsoft Corporation).
  *
- * Changes from the original: the editable-context paragraph is removed (no memory editing yet), and
+ * Changes from the original: the editable-context paragraph is removed (history stays append-only so the
+ * prompt cache survives; see README, "Why no memory editing"), and
  * the meter sentence says where the line goes and mentions the budget when one is set.
  */
 

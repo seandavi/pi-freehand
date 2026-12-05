@@ -3,7 +3,8 @@
  *
  * After FreeHand (Microsoft Research, MIT): "give the model a shell, its own memory, and a meter,
  * and let it decide everything else." https://github.com/microsoft/FreeHand
- * This version keeps the shell and the meter; editable memory is left out for now.
+ * This version keeps the shell and the meter. Editable memory is left out on purpose: rewriting earlier turns
+ * changes the prompt prefix and throws away the provider's prompt cache from the edit onward (see README).
  *
  * This file is the wiring: it holds per-process state and connects pi's events to the pure modules
  * (tally, marker, meter, prompt, config, pricing). See README.md for behavior and environment.
