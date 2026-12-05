@@ -40,6 +40,13 @@ prompt cache intact; see [Why no memory editing](#why-no-memory-editing).
   <sub>Figure from <a href="https://github.com/microsoft/FreeHand">microsoft/FreeHand</a> (MIT, © Microsoft Corporation). pi-freehand turns pi from the left side into most of the right side.</sub>
 </p>
 
+> [!IMPORTANT]
+> **Use it only with high-end frontier models** (for example Claude Opus 5.5, GPT-6-astra or Gemini 4 Carbon).
+> Freehand mode takes away the prompt guidance and the specialized tools that smaller models lean on, and leaves
+> every decision to the model. In the Freehand paper, conventional harnesses beat it with lower-tier models such as
+> Claude Sonnet 5.5 and GPT-6 Sol, and the same should be expected here. For any other model, run pi without
+> `--freehand`.
+
 ## Install
 
 pi-freehand is a [pi package](https://pi.dev/packages) with one extension. Install it **globally** so pi processes
@@ -47,7 +54,10 @@ that the model starts through bash load it too; that is what makes [usage roll-u
 work.
 
 ```bash
-# From GitHub, tracking main
+# From npm
+pi install npm:@seandavi/pi-freehand
+
+# Or from GitHub, tracking main
 pi install git:github.com/seandavi/pi-freehand
 
 # Or from a clone, linked so edits take effect on the next start or /reload
@@ -59,6 +69,11 @@ pi -e ~/Documents/git/pi-freehand/src/index.ts --freehand
 ```
 
 Installed, it does nothing until you turn it on. Requires pi ≥ 1.8 and Node ≥ 22.19.
+
+> [!NOTE]
+> The unscoped npm package [`pi-freehand`](https://www.npmjs.com/package/pi-freehand) is a different, independent
+> Freehand port by [@xiyanzhou](https://github.com/xiyanzhou/pi-freehand), which implements the editable
+> transcript. Both register `--freehand`, so install one or the other, not both.
 
 ## Quick start
 
@@ -177,8 +192,8 @@ meter's `% cached`), so a model that tidies its context often can easily spend m
 context. Freehand's paper reports that its runs still came out cheaper overall; whether that holds for pi and the
 models you use is an open question, and the meter is there to measure it. Editing may come later as an opt-in.
 
-Freehand's authors note it pays off **with frontier models**; with smaller models, a conventional harness did better
-in their tests. The same likely holds here.
+Freehand's authors note it pays off **only with frontier models**; with smaller models, a conventional harness did
+better in their tests. Treat that as a requirement here too: see the note under [Install](#install).
 
 ## Security
 

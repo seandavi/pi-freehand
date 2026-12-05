@@ -1,5 +1,5 @@
 {
-	"name": "pi-freehand",
+	"name": "@seandavi/pi-freehand",
 	"version": "0.1.0",
 	"description": "FreeHand mode for pi: one bash tool, a minimal prompt, and a meter that rolls up usage from nested pi runs.",
 	"type": "module",
@@ -30,6 +30,9 @@
 		"CHANGELOG.md",
 		"docs/assets"
 	],
+	"publishConfig": {
+		"access": "public"
+	},
 	"pi": {
 		"extensions": [
 			"./src/index.ts"
