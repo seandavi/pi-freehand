@@ -1,6 +1,6 @@
 <h1 align="center">pi-freehand</h1>
 
-<p align="center"><b>A Freehand mode for <a href="https://pi.dev">pi</a>: one bash tool, a 135-word prompt, and a meter that also counts the pi runs the model starts on its own.</b></p>
+<p align="center"><b>A Freehand mode for <a href="https://pi.dev">pi</a>: bash and your MCP servers, a 130-word prompt, and a meter that also counts the pi runs the model starts on its own.</b></p>
 
 <p align="center">
   <a href="https://github.com/seandavi/pi-freehand/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/seandavi/pi-freehand/actions/workflows/ci.yml/badge.svg"></a>
@@ -14,6 +14,7 @@
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-changes">What changes</a> ·
+  <a href="#tools">Tools</a> ·
   <a href="#nested-runs-and-usage-roll-up">Nested runs</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#security">Security</a> ·
@@ -28,7 +29,7 @@
 models this beats harnesses that ship long prompts and dozens of tools, on score and on cost.
 
 `pi-freehand` brings that setup to pi as an extension you can switch on per run. It keeps the **shell** and the
-**meter**, and leaves out Freehand's editable transcript (the model pruning its own context), partly to keep the
+**meter**, lets your [MCP servers](#tools) through, and leaves out Freehand's editable transcript (the model pruning its own context), partly to keep the
 prompt cache intact; see [Why no memory editing](#why-no-memory-editing).
 
 <p align="center">
@@ -87,6 +88,10 @@ PI_FREEHAND_BUDGET_USD=5 pi --freehand
 
 # ...and enforced: tool calls are refused once it is spent
 PI_FREEHAND_BUDGET_USD=5 PI_FREEHAND_BUDGET_HARD=1 pi --freehand
+
+# Tools: bash and MCP by default; add to that, or replace it
+PI_FREEHAND_TOOLS=+read,+edit pi --freehand     # the default, plus two of pi's file tools
+PI_FREEHAND_TOOLS=bash pi --freehand            # bash and nothing else
 ```
 
 After each turn, the model sees one line on its last tool result:
@@ -97,16 +102,57 @@ After each turn, the model sees one line on its last tool result:
 
 ## What changes
 
-|               | pi (default)                                                         | pi with `--freehand`                                                                               |
-| ------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| System prompt | pi's full prompt: tool guides, guidelines, docs pointers             | Freehand's runtime description, adapted (about 135 words), plus `AGENTS.md` and one line per skill |
-| Tools         | `read`, `bash`, `edit`, `write` by default, plus any extension tools | `bash` only; the model sets its own timeouts and builds whatever else it needs                     |
-| Feedback      | none in the transcript                                               | a meter line after every turn: turn, context, tokens and cache share, cost, budget, elapsed, depth |
-| Sub-agents    | through extensions                                                   | `pi -p "…"` from bash; usage comes back up and is counted, at any depth                            |
-| Budget        | none                                                                 | optional dollar and token budgets, reported or enforced, shared with children                      |
+|               | pi (default)                                                         | pi with `--freehand`                                                                                 |
+| ------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| System prompt | pi's full prompt: tool guides, guidelines, docs pointers             | Freehand's runtime description, adapted (about 130 words), in place of pi's preamble and tool guides |
+| Tools         | `read`, `bash`, `edit`, `write` by default, plus any extension tools | `bash` and your MCP servers; the model sets its own timeouts and builds whatever else it needs       |
+| Feedback      | none in the transcript                                               | a meter line after every turn: turn, context, tokens and cache share, cost, budget, elapsed, depth   |
+| Sub-agents    | through extensions                                                   | `pi -p "…"` from bash; usage comes back up and is counted, at any depth                              |
+| Budget        | none                                                                 | optional dollar and token budgets, reported or enforced, shared with children                        |
 
 Everything else is still pi: sessions, `/model`, themes, the footer, `/session` totals, compaction settings and
 your other extensions' UI. The mode changes what the **model** sees, not what you see.
+
+The prompt replaces only pi's preamble (and with it pi's tool list, rules and docs pointers, and any `SYSTEM.md` or
+`--system-prompt`). pi still adds the rest: `AGENTS.md`, your skills, the working directory, `APPEND_SYSTEM.md`, and
+sections from other extensions such as the list of MCP servers.
+
+## Tools
+
+Freehand mode is a **mask over pi's tool selection**. pi decides which tools exist and how they reach the model;
+before each prompt, pi-freehand deactivates every active tool the mask does not keep. It never activates one.
+
+By default the mask keeps `bash` and MCP: tools named `mcp__*`, the MCP resource tools, and `codemode` and
+`tool_search`, which are how pi reaches MCP servers that are not declared directly. Without MCP servers that is
+`bash` alone.
+
+| Run                                                   | The model gets                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| `pi --freehand`, no MCP servers                       | `bash`                                                                  |
+| `pi --freehand`, MCP servers in `mcp.json`            | `bash`, plus each server the way its `exposure` says (see below)        |
+| `PI_FREEHAND_TOOLS=bash pi --freehand`                | `bash` only, whatever is configured                                     |
+| `PI_FREEHAND_TOOLS=+read,+web_* pi --freehand`        | the default, plus `read` and every active tool whose name starts `web_` |
+| `PI_FREEHAND_TOOLS='bash,mcp__docs__*' pi --freehand` | `bash` and the `docs` server's tools, if its exposure is `direct`       |
+| `PI_FREEHAND_TOOLS='*' pi --freehand`                 | pi's own selection, untouched: only the prompt and the meter change     |
+
+`PI_FREEHAND_TOOLS` is a comma-separated list of tool names, where `*` matches any characters. A list of only
+`+name` entries adds to the default, as in pi's `defaultTools`; any other list replaces it. Like the other settings
+it is an environment variable, so the pi runs the model starts get the same mask.
+
+Because the mask only narrows, pi's own settings keep working and keep the last word:
+
+- **To offer a tool pi does not activate by default**, turn it on in pi and keep it in the mask:
+  `PI_FREEHAND_TOOLS=+grep pi --freehand --tools +grep`, or add it to `defaultTools`.
+- **`--tools`, `--exclude-tools` and `--no-mcp`** work as in plain pi. The mask cannot bring back what they remove.
+- **How an MCP server reaches the model** is its
+  [`exposure`](https://pi.dev/docs/latest/mcp#control-tool-exposure) in `mcp.json`. With pi's default, `codemode`,
+  the model gets the `codemode` tool and calls the server's tools from scripts; pi lists the server in the prompt.
+  Set `"exposure": "direct"` to have its tools declared like `bash`. In Freehand mode a codemode script can call
+  `bash` and MCP tools, and nothing the mask removed.
+
+A server that is still connecting when a prompt starts registers its tools after the mask has run. Tools outside
+the mask are then removed from the next turn on, and a call to one in the meantime is refused. To keep a server out
+from the first request, use `--no-mcp`, `--exclude-tools` or `"enabled": false`.
 
 ## Nested runs and usage roll-up
 
@@ -148,15 +194,16 @@ depth without double counting.
 
 Everything is set through the environment, so it reaches child processes without extra plumbing.
 
-| Variable                           | Default | Meaning                                                                                                                                                        |
-| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PI_FREEHAND=1`                    | unset   | Turn the mode on. `--freehand` sets it, so children inherit the mode.                                                                                          |
-| `PI_FREEHAND_DEPTH`                | `0`     | Set by the parent for each child; you normally leave it alone.                                                                                                 |
-| `PI_FREEHAND_MAX_DEPTH`            | unset   | A process deeper than this refuses every tool call. `1` allows one level of children.                                                                          |
-| `PI_FREEHAND_BUDGET_USD`           | unset   | Dollar budget. The meter shows what is left; children receive what is left.                                                                                    |
-| `PI_FREEHAND_BUDGET_TOKENS`        | unset   | Token budget (reported `totalTokens`), handled the same way.                                                                                                   |
-| `PI_FREEHAND_BUDGET_HARD=1`        | unset   | Refuse tool calls once either budget is spent. Without it, budgets are only reported.                                                                          |
-| `PI_FREEHAND_PRICE_AS=provider/id` | unset   | Price models that report tokens but no dollars (zero catalog rates, e.g. a subscription bridge) at this catalog model's rates. Shown as an estimate: `≈$0.42`. |
+| Variable                           | Default      | Meaning                                                                                                                                                        |
+| ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PI_FREEHAND=1`                    | unset        | Turn the mode on. `--freehand` sets it, so children inherit the mode.                                                                                          |
+| `PI_FREEHAND_TOOLS`                | bash and MCP | The tools the mask keeps: names or `*` patterns, comma-separated. Only `+name` entries: added to the default. See [Tools](#tools).                             |
+| `PI_FREEHAND_DEPTH`                | `0`          | Set by the parent for each child; you normally leave it alone.                                                                                                 |
+| `PI_FREEHAND_MAX_DEPTH`            | unset        | A process deeper than this refuses every tool call. `1` allows one level of children.                                                                          |
+| `PI_FREEHAND_BUDGET_USD`           | unset        | Dollar budget. The meter shows what is left; children receive what is left.                                                                                    |
+| `PI_FREEHAND_BUDGET_TOKENS`        | unset        | Token budget (reported `totalTokens`), handled the same way.                                                                                                   |
+| `PI_FREEHAND_BUDGET_HARD=1`        | unset        | Refuse tool calls once either budget is spent. Without it, budgets are only reported.                                                                          |
+| `PI_FREEHAND_PRICE_AS=provider/id` | unset        | Price models that report tokens but no dollars (zero catalog rates, e.g. a subscription bridge) at this catalog model's rates. Shown as an estimate: `≈$0.42`. |
 
 ### How cost is worked out
 
@@ -174,8 +221,8 @@ Unknown beats estimated beats known: one unknown child makes the total unknown.
 
 |                                     | [Freehand](https://github.com/microsoft/FreeHand)                                     | pi-freehand                                                                                                                                                                                            |
 | ----------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Prompt                              | [`prompt.md`](https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md) | The same text, minus the editable-context paragraph; the meter sentence mentions the budget when one is set                                                                                            |
-| One `bash` tool, model-set timeouts | yes                                                                                   | yes (pi's `bash` takes an optional `timeout`)                                                                                                                                                          |
+| Prompt                              | [`prompt.md`](https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md) | The same text, minus the editable-context paragraph; the tool line names the tools kept, and the meter sentence mentions the budget when one is set                                                    |
+| One `bash` tool, model-set timeouts | yes                                                                                   | `bash` (pi's takes an optional `timeout`), plus MCP servers unless `PI_FREEHAND_TOOLS=bash`                                                                                                            |
 | Meter                               | after every turn                                                                      | after every turn, plus child runs, budget and depth                                                                                                                                                    |
 | Context                             | the model edits its own transcript file                                               | **left out** (append-only history, [see below](#why-no-memory-editing)); pi's compaction applies. To match Freehand's default, set `"compaction": { "enabled": false }` in `~/.pi/agent/settings.json` |
 | Nested agents                       | whatever the model runs                                                               | the same, with usage, budget and depth carried across process boundaries                                                                                                                               |
@@ -199,8 +246,9 @@ better in their tests. Treat that as a requirement here too: see the note under 
 
 Freehand mode removes guardrails on purpose. Read this before you turn it on.
 
-- The model runs shell commands **with your permissions**: your files, network, credentials and environment. In
-  this mode it has no other tool, so everything goes through bash.
+- The model runs shell commands **with your permissions**: your files, network, credentials and environment.
+- Your MCP servers stay reachable by default, with whatever access they have. `PI_FREEHAND_TOOLS=bash` or `--no-mcp`
+  leaves only bash.
 - Children inherit the mode **and** your environment, including any API keys. Set `PI_FREEHAND_MAX_DEPTH` to bound
   how deep that goes, and `PI_FREEHAND_BUDGET_HARD=1` with a budget to bound what it spends.
 - Budgets are checked before each tool call, not during a model response, and a child only learns of the budget at
@@ -228,7 +276,7 @@ No `just`? Use `npm run check`, `npm run typecheck`, `npm run lint`, `npm test`.
 ```text
 src/
   index.ts      the extension: per-process state and pi event wiring
-  config.ts     environment → settings
+  config.ts     environment → settings, and the tool mask's patterns
   tally.ts      usage arithmetic and formatting
   pricing.ts    one assistant message → a priced tally
   marker.ts     the [freehand:usage] line: format, parse, dedupe, summarize

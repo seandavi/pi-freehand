@@ -11,7 +11,7 @@
   <g font-size="15">
     <rect x="40" y="30" width="330" height="78" rx="10" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.5"/>
     <text x="58" y="58" font-weight="700" fill="#0f172a">pi --freehand</text>
-    <text x="58" y="82" fill="#334155" font-size="13">depth 0 · one bash tool · minimal prompt</text>
+    <text x="58" y="82" fill="#334155" font-size="13">depth 0 · bash and MCP · minimal prompt</text>
 
     <rect x="40" y="190" width="330" height="78" rx="10" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.5"/>
     <text x="58" y="218" font-weight="700" fill="#0f172a">pi -p "subtask"</text>

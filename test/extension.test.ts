@@ -34,19 +34,19 @@ describe("activation", () => {
 	it("does nothing unless enabled", async () => {
 		const pi = fakePi();
 		await pi.start();
-		expect(await pi.fire("before_agent_start", { systemPromptOptions: { cwd: "/w" } })).toBeUndefined();
-		expect(pi.activeTools).toBeUndefined();
+		expect(await pi.beforeAgentStart()).toEqual({ result: undefined, prompt: undefined });
+		expect(pi.setActiveToolsCalls).toBe(0);
 		expect(process.env.PI_FREEHAND).toBeUndefined();
 	});
 
 	it("turns on with --freehand and exports the mode and depth to children", async () => {
 		const pi = fakePi({ flag: true });
 		await pi.start();
-		const out = (await pi.fire("before_agent_start", { systemPromptOptions: { cwd: "/w", skills: [] } })) as {
-			systemPrompt: string;
-		};
+		const { result, prompt } = await pi.beforeAgentStart();
 		expect(pi.activeTools).toEqual(["bash"]);
-		expect(out.systemPrompt).toContain("Working directory: /w");
+		expect(prompt).toContain("Tool: bash.");
+		// Only the preamble is set; returning `systemPrompt` would replace pi's sections and other extensions'.
+		expect(result).toBeUndefined();
 		expect(process.env.PI_FREEHAND).toBe("1");
 		expect(process.env.PI_FREEHAND_DEPTH).toBe("1");
 	});
@@ -58,20 +58,69 @@ describe("activation", () => {
 		await fakePi().start("reload"); // factory re-runs; env already says 3, depth must stay 2
 		expect(process.env.PI_FREEHAND_DEPTH).toBe("3");
 	});
+});
 
-	it("hides skills the model may not invoke", async () => {
+describe("tool mask", () => {
+	const everything = [
+		"read",
+		"bash",
+		"edit",
+		"write",
+		"recall",
+		"codemode",
+		"mcp__lookout__query",
+		"read_mcp_resource",
+	];
+
+	it("keeps bash, MCP tools and the tools pi reaches MCP through", async () => {
 		resetProcess({ PI_FREEHAND: "1" });
+		const pi = fakePi({ tools: everything });
+		await pi.start();
+		const { prompt } = await pi.beforeAgentStart();
+		expect(pi.activeTools).toEqual(["bash", "codemode", "mcp__lookout__query", "read_mcp_resource"]);
+		expect(prompt).toContain("Tools: bash, codemode, read_mcp_resource."); // MCP tools are declared, not listed
+	});
+
+	it("adds to the default with +name and replaces it with plain names", async () => {
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_TOOLS: "+recall" });
+		const plus = fakePi({ tools: everything });
+		await plus.start();
+		await plus.beforeAgentStart();
+		expect(plus.activeTools).toEqual(["bash", "recall", "codemode", "mcp__lookout__query", "read_mcp_resource"]);
+
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_TOOLS: "bash" });
+		const strict = fakePi({ tools: everything });
+		await strict.start();
+		await strict.beforeAgentStart();
+		expect(strict.activeTools).toEqual(["bash"]);
+	});
+
+	it("only narrows: a kept name pi has not activated stays off, and * leaves pi's selection alone", async () => {
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_TOOLS: "bash,grep" });
 		const pi = fakePi();
 		await pi.start();
-		const skills = [
-			{ name: "on", description: "d", filePath: "/a" },
-			{ name: "off", description: "d", filePath: "/b", disableModelInvocation: true },
-		];
-		const out = (await pi.fire("before_agent_start", { systemPromptOptions: { cwd: "/w", skills } })) as {
-			systemPrompt: string;
-		};
-		expect(out.systemPrompt).toContain("- on:");
-		expect(out.systemPrompt).not.toContain("- off:");
+		await pi.beforeAgentStart();
+		expect(pi.activeTools).toEqual(["bash"]);
+
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_TOOLS: "*" });
+		const all = fakePi();
+		await all.start();
+		const { prompt } = await all.beforeAgentStart();
+		expect(all.setActiveToolsCalls).toBe(0);
+		expect(prompt).toContain("Tools: read, bash, edit, write.");
+	});
+
+	it("masks a tool that became active later and refuses a call to it", async () => {
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_TOOLS: "bash" });
+		const pi = fakePi();
+		await pi.start();
+		await pi.beforeAgentStart();
+		pi.activate("mcp__lookout__query"); // the server connected after the mask ran
+		const refused = await pi.toolCall("c1", "mcp__lookout__query");
+		expect(refused).toMatchObject({ block: true });
+		expect(refused?.reason).toContain("mcp__lookout__query is outside PI_FREEHAND_TOOLS (bash)");
+		expect(pi.activeTools).toEqual(["bash"]);
+		expect(await pi.toolCall("c2")).toBeUndefined();
 	});
 });
 

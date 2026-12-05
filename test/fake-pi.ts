@@ -17,6 +17,8 @@ export interface FakeModel {
 
 export interface FakeOptions {
 	flag?: boolean;
+	/** The tools pi has active before the extension runs. Default: pi's own default selection. */
+	tools?: string[];
 	mode?: "interactive" | "print";
 	models?: FakeModel[];
 	context?: { tokens: number | null; contextWindow: number };
@@ -30,6 +32,7 @@ const ENV_KEYS = [
 	"PI_FREEHAND_BUDGET_TOKENS",
 	"PI_FREEHAND_BUDGET_HARD",
 	"PI_FREEHAND_PRICE_AS",
+	"PI_FREEHAND_TOOLS",
 ];
 
 /** Clear the extension's environment and its per-process globals between tests. */
@@ -44,15 +47,18 @@ export function resetProcess(env: Record<string, string> = {}): void {
 export function fakePi(opts: FakeOptions = {}) {
 	const handlers = new Map<string, Handler[]>();
 	const usage: Parameters<ExtensionAPI["appendUsage"]>[0][] = [];
-	let activeTools: string[] | undefined;
+	let activeTools = opts.tools ?? ["read", "bash", "edit", "write"];
+	let setActiveToolsCalls = 0;
 	const flags = new Map<string, unknown>();
 
 	const api = {
 		registerFlag: (name: string) => flags.set(name, opts.flag ?? false),
 		getFlag: (name: string) => flags.get(name),
 		on: (name: string, h: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), h]),
+		getActiveTools: () => [...activeTools],
 		setActiveTools: (t: string[]) => {
 			activeTools = t;
+			setActiveToolsCalls++;
 		},
 		appendUsage: (r: Parameters<ExtensionAPI["appendUsage"]>[0]) => usage.push(r),
 	} as unknown as ExtensionAPI;
@@ -78,6 +84,19 @@ export function fakePi(opts: FakeOptions = {}) {
 		usage,
 		get activeTools() {
 			return activeTools;
+		},
+		get setActiveToolsCalls() {
+			return setActiveToolsCalls;
+		},
+		/** A tool pi activates later, as when an MCP server connects after the prompt started. */
+		activate: (name: string) => {
+			activeTools = [...activeTools, name];
+		},
+		/** Fire before_agent_start; returns the handler's result and the prompt preamble it set. */
+		beforeAgentStart: async () => {
+			const systemPromptOptions: { customPrompt?: string } = {};
+			const result = await fire("before_agent_start", { type: "before_agent_start", systemPromptOptions });
+			return { result, prompt: systemPromptOptions.customPrompt };
 		},
 		start: (reason = "startup") => fire("session_start", { type: "session_start", reason }),
 		/** Fire message_end for an assistant message; returns the handler's result. */
@@ -109,8 +128,8 @@ export function fakePi(opts: FakeOptions = {}) {
 				| undefined;
 			return (out?.content ?? content).map((c) => c.text);
 		},
-		toolCall: (toolCallId = "c1") =>
-			fire("tool_call", { type: "tool_call", toolCallId, toolName: "bash", input: { command: "true" } }) as Promise<
+		toolCall: (toolCallId = "c1", toolName = "bash") =>
+			fire("tool_call", { type: "tool_call", toolCallId, toolName, input: { command: "true" } }) as Promise<
 				{ block?: boolean; reason?: string } | undefined
 			>,
 	};
