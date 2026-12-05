@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { num, readConfig } from "../src/config.ts";
+import { DEFAULT_TOOLS, keeps, num, readConfig } from "../src/config.ts";
 import { extractMarkers, formatMarker, type MarkerPayload, newer, summaryLine } from "../src/marker.ts";
 import { meterLine } from "../src/meter.ts";
 import { tallyMessage } from "../src/pricing.ts";
@@ -73,14 +73,34 @@ describe("config", () => {
 				PI_FREEHAND_BUDGET_TOKENS: "100000",
 				PI_FREEHAND_BUDGET_HARD: "1",
 				PI_FREEHAND_PRICE_AS: "anthropic/claude-opus-5-5",
+				PI_FREEHAND_TOOLS: "bash, mcp__lookout__*",
 			}),
 		).toEqual({
+			tools: ["bash", "mcp__lookout__*"],
 			maxDepth: 2,
 			budgetUsd: 5,
 			budgetTokens: 100000,
 			hard: true,
 			priceAs: { provider: "anthropic", id: "claude-opus-5-5" },
 		});
+	});
+
+	it("keeps the default tools when TOOLS is unset or blank, adds +names to it, and otherwise replaces it", () => {
+		expect(readConfig({}).tools).toEqual(DEFAULT_TOOLS);
+		expect(readConfig({ PI_FREEHAND_TOOLS: " , " }).tools).toEqual(DEFAULT_TOOLS);
+		expect(readConfig({ PI_FREEHAND_TOOLS: "+recall, +web_*" }).tools).toEqual([...DEFAULT_TOOLS, "recall", "web_*"]);
+		expect(readConfig({ PI_FREEHAND_TOOLS: "bash,+read" }).tools).toEqual(["bash", "read"]);
+	});
+
+	it("matches tool names against patterns, whole name only", () => {
+		expect(DEFAULT_TOOLS.filter((p) => keeps([p], "bash"))).toEqual(["bash"]);
+		for (const name of ["mcp__lookout__query", "codemode", "tool_search", "list_mcp_resources", "read_mcp_resource"])
+			expect(keeps(DEFAULT_TOOLS, name)).toBe(true);
+		for (const name of ["read", "edit", "write", "grep", "bash2", "subagent"])
+			expect(keeps(DEFAULT_TOOLS, name)).toBe(false);
+		expect(keeps(["*"], "anything")).toBe(true);
+		expect(keeps(["a.c", "x+"], "abc")).toBe(false); // only * is special
+		expect(keeps([], "bash")).toBe(false);
 	});
 
 	it("ignores a malformed PRICE_AS", () => {
@@ -223,25 +243,19 @@ describe("pricing", () => {
 });
 
 describe("prompt", () => {
-	it("is short, names bash, and includes context files and skills", () => {
-		const p = buildPrompt({
-			budget: true,
-			cwd: "/work",
-			contextFiles: [{ path: "/work/AGENTS.md", content: "Be terse." }],
-			skills: [{ name: "pdf", description: "Read PDFs", filePath: "/s/pdf/SKILL.md" }],
-		});
+	it("is a short preamble that names the tools and leaves context files, skills and cwd to pi", () => {
+		const p = buildPrompt({ budget: true, tools: ["bash"] });
 		expect(p).toContain("Tool: bash.");
 		expect(p).toContain("the budget left");
-		expect(p).toContain("Working directory: /work");
-		expect(p).toContain('<context_file path="/work/AGENTS.md">\nBe terse.\n</context_file>');
-		expect(p).toContain("- pdf: Read PDFs (/s/pdf/SKILL.md)");
 		expect(p).not.toContain("editable context");
+		expect(p).not.toContain("Working directory");
+		expect(p.split(/\s+/).length).toBeLessThan(150);
 	});
 
-	it("omits budget and skills when there are none", () => {
-		const p = buildPrompt({ budget: false, cwd: "/w", contextFiles: [], skills: [] });
+	it("lists several tools, and omits the line and the budget when there are none", () => {
+		expect(buildPrompt({ budget: false, tools: ["bash", "codemode"] })).toContain("Tools: bash, codemode.");
+		const p = buildPrompt({ budget: false, tools: [] });
 		expect(p).not.toContain("budget");
-		expect(p).not.toContain("Skills");
-		expect(p.split(/\s+/).length).toBeLessThan(200);
+		expect(p).not.toContain("Tool");
 	});
 });

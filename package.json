@@ -1,7 +1,7 @@
 {
 	"name": "@seandavi/pi-freehand",
-	"version": "0.1.0",
-	"description": "FreeHand mode for pi: one bash tool, a minimal prompt, and a meter that rolls up usage from nested pi runs.",
+	"version": "0.2.0",
+	"description": "FreeHand mode for pi: bash and MCP tools only, a minimal prompt, and a meter that rolls up usage from nested pi runs.",
 	"type": "module",
 	"license": "MIT",
 	"author": "Sean Davis (https://github.com/seandavi)",

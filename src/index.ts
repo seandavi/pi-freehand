@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { type Config, num, readConfig } from "./config.ts";
+import { type Config, DEFAULT_TOOLS, keeps, num, readConfig } from "./config.ts";
 import { extractMarkers, formatMarker, type MarkerPayload, newer, summaryLine } from "./marker.ts";
 import { meterLine } from "./meter.ts";
 import { tallyMessage } from "./pricing.ts";
@@ -27,14 +27,14 @@ const G = globalThis as typeof globalThis & { __piFreehandDepth?: number; __piFr
 
 export default function freehand(pi: ExtensionAPI): void {
 	pi.registerFlag("freehand", {
-		description: "FreeHand mode: one bash tool, a minimal prompt, a meter",
+		description: "FreeHand mode: bash and MCP tools only, a minimal prompt, a meter",
 		type: "boolean",
 		default: false,
 	});
 
 	let active = false;
 	let depth = 0;
-	let cfg: Config = { hard: false };
+	let cfg: Config = { tools: DEFAULT_TOOLS, hard: false };
 
 	const self = zero();
 	const children = new Map<string, MarkerPayload>(); // child id -> latest report from that child
@@ -121,18 +121,25 @@ export default function freehand(pi: ExtensionAPI): void {
 		if (event.reason === "startup" || event.reason === "new") started = Date.now();
 	});
 
+	/** Deactivate every active tool the mask does not keep; returns the ones left. It never activates a tool. */
+	function mask(): string[] {
+		const before = pi.getActiveTools();
+		const kept = before.filter((name) => keeps(cfg.tools, name));
+		if (kept.length !== before.length) pi.setActiveTools(kept);
+		return kept;
+	}
+
+	// Narrow pi's tool selection and swap the prompt's preamble. Both leave the rest to pi: the mask only
+	// deactivates tools, so `--tools`, `defaultTools` and MCP exposure still decide what there is to keep, and
+	// setting `customPrompt` (rather than returning `systemPrompt`) keeps pi's own sections and other extensions'.
 	pi.on("before_agent_start", async (event) => {
 		if (!active) return;
-		pi.setActiveTools(["bash"]);
-		const o = event.systemPromptOptions;
-		return {
-			systemPrompt: buildPrompt({
-				budget: cfg.budgetUsd !== undefined || cfg.budgetTokens !== undefined,
-				cwd: o.cwd,
-				contextFiles: o.contextFiles ?? [],
-				skills: (o.skills ?? []).filter((s) => !s.disableModelInvocation),
-			}),
-		};
+		event.systemPromptOptions.customPrompt = buildPrompt({
+			budget: cfg.budgetUsd !== undefined || cfg.budgetTokens !== undefined,
+			// MCP tools are left out of the line: pi's MCP extension runs after this handler and may still be
+			// registering them, and their declarations and its `mcp_servers` section already name them.
+			tools: mask().filter((name) => !name.startsWith("mcp__")),
+		});
 	});
 
 	// Count usage, note which tool call closes the turn, and in print mode end the final answer
@@ -172,6 +179,13 @@ export default function freehand(pi: ExtensionAPI): void {
 		}
 		const s = cfg.hard ? spent() : undefined;
 		if (s) return { block: true, reason: `The ${s} is spent (PI_FREEHAND_BUDGET_HARD=1).` };
+		// Tools can become active after the mask ran: an MCP server that connects later registers its tools, and
+		// pi's MCP extension then turns on codemode. Mask again so they are gone from the next turn, and refuse
+		// a call to one that was declared in the meantime.
+		mask();
+		if (!keeps(cfg.tools, event.toolName)) {
+			return { block: true, reason: `${event.toolName} is outside PI_FREEHAND_TOOLS (${cfg.tools.join(",")}).` };
+		}
 		if (isToolCallEventType("bash", event)) updateChildEnv();
 	});
 

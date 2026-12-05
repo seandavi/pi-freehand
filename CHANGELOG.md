@@ -6,6 +6,24 @@ pi shows entries newer than the installed version after an update, so write them
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+### Changed
+
+- **Freehand mode now keeps your MCP servers.** It used to leave `bash` and nothing else. It now keeps `bash`, MCP
+  tools, and `codemode` and `tool_search` (how pi reaches MCP servers that are not declared directly). Without MCP
+  servers nothing changes. For the old behavior, set `PI_FREEHAND_TOOLS=bash` or run with `--no-mcp`.
+- The mode narrows pi's tool selection instead of replacing it, so `--tools`, `--exclude-tools`, `defaultTools` and
+  MCP `exposure` keep working. A tool outside the selection is refused if it is called.
+- The prompt replaces only pi's preamble instead of the whole prompt. pi adds `AGENTS.md`, skills and the working
+  directory in its own format, and `APPEND_SYSTEM.md`, `--append-system-prompt` and other extensions' prompt
+  sections (such as the MCP server list) are no longer dropped.
+
+### Added
+
+- `PI_FREEHAND_TOOLS`: the tools Freehand mode keeps, as names or `*` patterns. `+read,+edit` adds to the default,
+  `bash` or any other plain list replaces it, and `*` leaves pi's selection alone. Child runs inherit it.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
@@ -25,5 +43,6 @@ pi shows entries newer than the installed version after an update, so write them
 - Pricing a zero-rate model with `PI_FREEHAND_PRICE_AS` no longer writes the estimate into the message's own usage
   (pi-ai's `calculateCost` mutates its argument), so pi's footer and saved session keep the provider's figures.
 
-[Unreleased]: https://github.com/seandavi/pi-freehand/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/seandavi/pi-freehand/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/seandavi/pi-freehand/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/seandavi/pi-freehand/releases/tag/v0.1.0
