@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a change to Freehand mode
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or situation, not the solution. What gets in your way today?
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: Your idea, and anything you considered instead.
+  - type: checkboxes
+    id: fit
+    attributes:
+      label: Fit with Freehand
+      options:
+        - label: I have considered whether this adds decisions for the model (prompt text, tools, reminders) and why that is worth it.

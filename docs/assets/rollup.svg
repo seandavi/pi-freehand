@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" width="860" height="470" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">How pi-freehand rolls usage up through nested pi runs</title>
+  <desc id="d">A parent pi process at depth 0 runs a child pi -p through bash, which runs a grandchild. Environment variables flow down at spawn: PI_FREEHAND=1, the depth plus one, and the budget left. Each child prints a [freehand:usage] JSON marker that flows back up through bash output. The parent replaces markers with a one-line child-run summary, adds the usage to its own, and appends a meter line for the model.</desc>
+  <defs>
+    <marker id="down" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="up" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker>
+  </defs>
+  <rect width="860" height="470" rx="14" fill="#ffffff"/>
+
+  <!-- process boxes -->
+  <g font-size="15">
+    <rect x="40" y="30" width="330" height="78" rx="10" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.5"/>
+    <text x="58" y="58" font-weight="700" fill="#0f172a">pi --freehand</text>
+    <text x="58" y="82" fill="#334155" font-size="13">depth 0 · one bash tool · minimal prompt</text>
+
+    <rect x="40" y="190" width="330" height="78" rx="10" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.5"/>
+    <text x="58" y="218" font-weight="700" fill="#0f172a">pi -p "subtask"</text>
+    <text x="58" y="242" fill="#334155" font-size="13">depth 1 · started by the model, via bash</text>
+
+    <rect x="40" y="350" width="330" height="78" rx="10" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="58" y="378" font-weight="700" fill="#0f172a">pi -p "sub-subtask"</text>
+    <text x="58" y="402" fill="#334155" font-size="13">depth 2 · refused tools if &gt; MAX_DEPTH</text>
+  </g>
+
+  <!-- env down (blue) -->
+  <g stroke="#2563eb" stroke-width="2.5" fill="none">
+    <line x1="140" y1="110" x2="140" y2="188" marker-end="url(#down)"/>
+    <line x1="140" y1="270" x2="140" y2="348" marker-end="url(#down)"/>
+  </g>
+  <g font-size="12" fill="#1d4ed8">
+    <text x="150" y="128">PI_FREEHAND=1</text>
+    <text x="150" y="143">DEPTH=1 · budget left</text>
+    <text x="150" y="288">PI_FREEHAND=1</text>
+    <text x="150" y="303">DEPTH=2 · budget left</text>
+  </g>
+
+  <!-- markers up (orange) -->
+  <g stroke="#ea580c" stroke-width="2.5" fill="none">
+    <line x1="345" y1="344" x2="345" y2="272" marker-end="url(#up)"/>
+    <line x1="345" y1="184" x2="345" y2="112" marker-end="url(#up)"/>
+  </g>
+  <g font-size="12" fill="#c2410c" text-anchor="end" transform="translate(45 0)">
+    <text x="290" y="324">[freehand:usage] {…}</text>
+    <text x="290" y="339">stdout at end · stderr per turn</text>
+    <text x="290" y="164">[freehand:usage] {…}</text>
+    <text x="290" y="179">includes depth 2</text>
+  </g>
+
+  <!-- what the parent model sees -->
+  <g>
+    <rect x="420" y="30" width="410" height="150" rx="10" fill="#0f172a"/>
+    <text x="438" y="56" font-size="12" fill="#94a3b8">tool result the depth-0 model sees</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">
+      <text x="438" y="84" fill="#e2e8f0">Done: tests pass.</text>
+      <text x="438" y="108" fill="#fdba74">[child run] 18.4k tokens · $0.21 · 6 turns</text>
+      <text x="438" y="132" fill="#86efac">[meter] turn 4 · ctx 21k/200k · tokens 41k</text>
+      <text x="438" y="150" fill="#86efac">  (62% cached) · $0.47 (self $0.26, 1 child</text>
+      <text x="438" y="168" fill="#86efac">  run) · budget $4.53 left · 1m12s</text>
+    </g>
+    <path d="M372,69 C395,69 398,100 418,100" stroke="#64748b" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>
+  </g>
+
+  <!-- pi footer -->
+  <rect x="420" y="200" width="410" height="68" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="438" y="226" font-size="13" font-weight="700" fill="#0f172a">pi footer and /session</text>
+  <text x="438" y="248" font-size="12.5" fill="#334155">child usage added with pi.appendUsage(kind: "freehand-child")</text>
+
+  <!-- legend -->
+  <g font-size="12.5" fill="#0f172a">
+    <text x="420" y="318" font-weight="700">Legend</text>
+    <line x1="422" y1="340" x2="456" y2="340" stroke="#2563eb" stroke-width="2.5"/>
+    <text x="468" y="344">environment copied down when bash spawns a child</text>
+    <line x1="422" y1="366" x2="456" y2="366" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="468" y="370">usage marker read back up from bash output</text>
+    <rect x="422" y="384" width="34" height="14" rx="3" fill="#0f172a"/>
+    <text x="468" y="396">what the model sees (markers are replaced)</text>
+    <rect x="422" y="410" width="34" height="14" rx="3" fill="#f1f5f9" stroke="#0f172a" stroke-dasharray="4 3"/>
+    <text x="468" y="422">optional deeper level; same rules apply</text>
+  </g>
+</svg>

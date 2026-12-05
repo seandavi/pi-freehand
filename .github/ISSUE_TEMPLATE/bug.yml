@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Freehand mode does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The pi command, the PI_FREEHAND_* variables you set, and the model. The smallest case that shows it.
+      render: shell
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: Meter, marker or error lines
+      description: Paste the relevant [meter], [child run] or [freehand:usage] lines, or the error. Remove anything secret.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `pi --version`, `node --version`, and the pi-freehand commit or version.
+    validations: { required: true }
