@@ -18,7 +18,7 @@ child="pi -ne -e $ext ${1:+--model $1} -p 'Reply with the single word: pong'"
 prompt="Run this exact command with bash: $child
 Then reply with exactly one line: the line of its output that starts with [child run]. If there is none, reply NONE."
 
-if ! out="$(PI_FREEHAND=1 PI_FREEHAND_MAX_DEPTH=1 pi -ne -e "$ext" "${model_args[@]}" -p "$prompt" 2>"$work/stderr")"; then
+if ! out="$(PI_FREEHAND=1 PI_FREEHAND_MAX_DEPTH=1 pi -ne -e "$ext" ${model_args[@]+"${model_args[@]}"} -p "$prompt" 2>"$work/stderr")"; then
 	echo "FAIL: parent pi exited non-zero"; cat "$work/stderr"; exit 1
 fi
 echo "--- parent stdout ---"; echo "$out"

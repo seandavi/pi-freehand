@@ -178,6 +178,79 @@ describe("child roll-up", () => {
 	});
 });
 
+describe("codemode", () => {
+	const nestedBash = (output: string) => ({
+		type: "tool_result",
+		toolName: "bash",
+		toolCallId: "cm1/1",
+		parentToolCallId: "cm1",
+		content: [{ type: "text", text: output }],
+		structuredContent: { output, truncated: false, exit_code: 0, wall_time_seconds: 0 },
+	});
+
+	it("rewrites the marker in bash's structured output, which scripts read, and counts the child once", async () => {
+		resetProcess({ PI_FREEHAND: "1" });
+		const pi = fakePi();
+		await pi.start();
+		await pi.assistant({ toolCalls: ["cm1"], cost: 0.1 });
+		const out = (await pi.fire("tool_result", nestedBash(`ok\n${child({ complete: true })}\n`))) as {
+			content: { text: string }[];
+			structuredContent: { output: string; exit_code: number };
+		};
+		expect(out.structuredContent).toMatchObject({
+			output: "ok\n[child run] 1.0k tokens · $0.50 · 1 turn",
+			exit_code: 0,
+		});
+		expect(out.content[0]?.text).toBe("ok\n[child run] 1.0k tokens · $0.50 · 1 turn");
+		expect(pi.usage).toHaveLength(1); // content and structured output carry the same report
+
+		// The script's result goes to the model: the meter there includes the child.
+		const meter = await pi.toolResult("cm1", "Script completed");
+		expect(meter[1]).toContain("$0.60 (self $0.10, 1 child run)");
+	});
+
+	it("counts usage a tool reports itself, such as codemode's models.* calls, in the meter and budget", async () => {
+		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_BUDGET_USD: "0.5", PI_FREEHAND_BUDGET_HARD: "1" });
+		const pi = fakePi();
+		await pi.start();
+		await pi.assistant({ toolCalls: ["cm1"], tokens: 1000, cost: 0.1 });
+		const usage = {
+			input: 300,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 300,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.45 },
+		};
+		const out = (await pi.fire("tool_result", {
+			type: "tool_result",
+			toolName: "codemode",
+			toolCallId: "cm1",
+			content: [{ type: "text", text: "Script completed" }],
+			usage,
+		})) as { content: { text: string }[] };
+		expect(out.content[1]?.text).toContain("tokens 1.3k");
+		expect(out.content[1]?.text).toContain("$0.55");
+		expect(await pi.toolCall("c2")).toMatchObject({ block: true, reason: expect.stringContaining("dollar budget") });
+	});
+
+	it("makes the cost unknown when a tool reports tokens but no dollars", async () => {
+		resetProcess({ PI_FREEHAND: "1" });
+		const pi = fakePi();
+		await pi.start();
+		await pi.assistant({ toolCalls: ["cm1"], cost: 0.1 });
+		const usage = { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 10, cost: { total: 0 } };
+		const out = (await pi.fire("tool_result", {
+			type: "tool_result",
+			toolName: "codemode",
+			toolCallId: "cm1",
+			content: [{ type: "text", text: "x" }],
+			usage,
+		})) as { content: { text: string }[] };
+		expect(out.content[1]?.text).toContain("tokens 110 (0% cached) · cost n/a");
+	});
+});
+
 describe("print mode", () => {
 	it("ends the final answer with a complete marker that a parent can read", async () => {
 		resetProcess({ PI_FREEHAND: "1", PI_FREEHAND_DEPTH: "1" });

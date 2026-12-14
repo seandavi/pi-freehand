@@ -37,3 +37,7 @@ unlink:
 # Live parent -> child run against a real model (spends a few cents). MODEL=provider/id to choose.
 smoke model="":
     scripts/smoke.sh {{model}}
+
+# Live check of child runs from codemode scripts, and of a bash-only run (spends a few cents)
+smoke-codemode model="":
+    scripts/smoke-codemode.sh {{model}}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TOOLS, keeps, num, readConfig } from "../src/config.ts";
 import { extractMarkers, formatMarker, type MarkerPayload, newer, summaryLine } from "../src/marker.ts";
 import { meterLine } from "../src/meter.ts";
-import { tallyMessage } from "../src/pricing.ts";
+import { tallyMessage, tallyToolUsage } from "../src/pricing.ts";
 import { buildPrompt } from "../src/prompt.ts";
 import { add, fmtCost, fmtElapsed, fmtTok, sum, type Tally, worse, zero } from "../src/tally.ts";
 
@@ -257,5 +257,17 @@ describe("prompt", () => {
 		const p = buildPrompt({ budget: false, tools: [] });
 		expect(p).not.toContain("budget");
 		expect(p).not.toContain("Tool");
+	});
+});
+
+describe("tool usage", () => {
+	const u = (tokens: number, cost?: number) =>
+		({ input: tokens, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: tokens, cost: { total: cost } }) as never;
+
+	it("keeps a reported cost, and marks tokens with no dollars unknown", () => {
+		expect(tallyToolUsage(u(300, 0.45))).toMatchObject({ tokens: 300, cost: 0.45, costMode: "known" });
+		expect(tallyToolUsage(u(300, 0))).toMatchObject({ tokens: 300, cost: 0, costMode: "unknown" });
+		expect(tallyToolUsage(u(300))).toMatchObject({ costMode: "unknown" });
+		expect(tallyToolUsage(u(0, 0))).toMatchObject({ tokens: 0, costMode: "known" });
 	});
 });

@@ -17,7 +17,7 @@ import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { type Config, DEFAULT_TOOLS, keeps, num, readConfig } from "./config.ts";
 import { extractMarkers, formatMarker, type MarkerPayload, newer, summaryLine } from "./marker.ts";
 import { meterLine } from "./meter.ts";
-import { tallyMessage } from "./pricing.ts";
+import { tallyMessage, tallyToolUsage } from "./pricing.ts";
 import { buildPrompt } from "./prompt.ts";
 import { add, sum, type Tally, zero } from "./tally.ts";
 
@@ -194,17 +194,35 @@ export default function freehand(pi: ExtensionAPI): void {
 		if (!active) return;
 		let changed = false;
 
-		let content = event.content.map((part) => {
-			if (part.type !== "text") return part;
-			// A child writes a partial marker per turn and a complete one at the end: keep the newest
-			// report per child, drop every marker line, and show one summary line per child instead.
-			const found = extractMarkers(part.text, G.__piFreehandId);
-			if (!found) return part;
+		// The tool's own usage, such as codemode's `models.*` calls. pi reports nested calls' usage on their own
+		// events and merges it into the caller's result later, so counting every event counts each call once.
+		if (event.usage) add(self, tallyToolUsage(event.usage));
+
+		// A child writes a partial marker per turn and a complete one at the end: keep the newest
+		// report per child, drop every marker line, and show one summary line per child instead.
+		const rewrite = (text: string): string | undefined => {
+			const found = extractMarkers(text, G.__piFreehandId);
+			if (!found) return undefined;
 			for (const p of found.reports) record(p);
 			changed = true;
 			const summaries = found.reports.map(summaryLine).join("\n");
-			return { ...part, text: found.text ? `${found.text}\n${summaries}` : summaries };
+			return found.text ? `${found.text}\n${summaries}` : summaries;
+		};
+
+		let content = event.content.map((part) => {
+			if (part.type !== "text") return part;
+			const text = rewrite(part.text);
+			return text === undefined ? part : { ...part, text };
 		});
+
+		// Codemode scripts read bash's structured `output`, not `content`: rewrite it too, or the raw marker
+		// reaches the script and, through whatever it prints, the model and this process's own stdout.
+		let structuredContent = event.structuredContent;
+		const sc = structuredContent as { output?: unknown } | undefined;
+		if (sc && typeof sc === "object" && typeof sc.output === "string") {
+			const output = rewrite(sc.output);
+			if (output !== undefined) structuredContent = { ...sc, output } as typeof structuredContent;
+		}
 
 		if (event.toolCallId === lastToolCallId) {
 			const t = total();
@@ -223,7 +241,7 @@ export default function freehand(pi: ExtensionAPI): void {
 			content = [...content, { type: "text" as const, text: line }];
 			changed = true;
 		}
-		if (changed) return { content, structuredContent: event.structuredContent };
+		if (changed) return { content, structuredContent };
 	});
 
 	// Killed, timed out (SIGTERM) or errored before a final answer: still report what was spent.

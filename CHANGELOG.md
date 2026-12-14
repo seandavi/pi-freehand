@@ -6,6 +6,24 @@ pi shows entries newer than the installed version after an update, so write them
 
 ## [Unreleased]
 
+### Fixed
+
+- **Codemode scripts no longer see a child's raw usage marker.** When a script ran `pi -p` with `tools.bash`, the
+  child's `[freehand:usage]` line stayed in the `output` field. A script that returned an object passed the line
+  to the model, and from there to a parent's stdout, where the child could be counted twice. The `output` field now
+  holds the `[child run]` summary, the same as the text the model sees.
+- **The meter and budgets now include usage that tools report**, such as codemode's `models.classify()` and
+  `models.generateImages()`, at the cost the call reports. Before, only the model's own turns and child runs
+  were counted. Other extensions' tools that report `usage` are now counted too; one that reports tokens without a
+  cost makes the total `cost n/a`, which also stops a dollar budget from passing to children.
+
+### Added
+
+- `scripts/smoke-codemode.sh` (`just smoke-codemode [provider/model]`): a live check of child runs from codemode
+  scripts and of a bash-only run. Spends a few cents.
+- README: how codemode scripts are checked, why `PI_FREEHAND_TOOLS=bash` needs `--no-mcp` to avoid a refused first
+  turn, and how `codemode.mode: "only"` relates to the prompt's tool line.
+
 ## [0.2.0] - 2026-12-05
 
 ### Changed

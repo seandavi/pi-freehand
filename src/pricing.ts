@@ -34,3 +34,11 @@ export function tallyMessage(
 	if (ref) return { ...t, cost: price(ref), costMode: "estimated" };
 	return { ...t, cost: 0, costMode: "unknown" };
 }
+
+/**
+ * Usage a tool reports for itself, such as codemode's `models.*` calls. It names no model, so there is no catalog to
+ * price from: tokens with no dollars make the cost unknown, as in tallyMessage.
+ */
+export function tallyToolUsage(usage: AssistantMessage["usage"]): Tally {
+	return tallyMessage({ usage, provider: "", model: "" }, () => undefined);
+}

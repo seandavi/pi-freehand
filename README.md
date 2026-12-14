@@ -154,6 +154,26 @@ A server that is still connecting when a prompt starts registers its tools after
 the mask are then removed from the next turn on, and a call to one in the meantime is refused. To keep a server out
 from the first request, use `--no-mcp`, `--exclude-tools` or `"enabled": false`.
 
+This also applies to `PI_FREEHAND_TOOLS=bash`. When an MCP server connects after the mask runs, pi turns on
+`codemode` for it, and the model may see `codemode` on its first turn. A call to it is refused, but that costs one
+turn. **For a bash-only run, add `--no-mcp`**:
+
+```bash
+PI_FREEHAND_TOOLS=bash pi --freehand --no-mcp   # closest to the Freehand paper's setup
+```
+
+Use the same command if your pi settings turn on `codemode` for every session (`"defaultTools": ["+codemode"]`, or
+`autoEnableCodemode` in `mcp.json`). The default mask keeps `codemode`.
+
+**Codemode scripts** pass through the same checks as direct calls. A script cannot call a tool the mask removed. Depth
+limits and hard budgets apply to each call it makes. When a script runs a child `pi -p` through `tools.bash`, the
+child's usage is counted, and the script's `output` holds the `[child run]` summary in place of the raw marker. Usage
+that codemode reports for its own `models.*` calls is added to the meter and the budget when the script ends, at the
+cost the call reports. Tokens reported without a cost make the total `cost n/a`, as for any model without rates.
+
+With `"codemode": { "mode": "only" }` in pi's settings, pi hides `bash`'s declaration, and the model reaches `bash`
+only from scripts. The prompt's tool line still names `bash`, because the model can still call it that way.
+
 ## Nested runs and usage roll-up
 
 In Freehand there are no subagent tools. If the model wants a helper, it runs another agent from the shell. That
@@ -252,7 +272,8 @@ Freehand mode removes guardrails on purpose. Read this before you turn it on.
 - Children inherit the mode **and** your environment, including any API keys. Set `PI_FREEHAND_MAX_DEPTH` to bound
   how deep that goes, and `PI_FREEHAND_BUDGET_HARD=1` with a budget to bound what it spends.
 - Budgets are checked before each tool call, not during a model response, and a child only learns of the budget at
-  spawn. Expect to overshoot by up to one turn per running process.
+  spawn. Expect to overshoot by up to one turn per running process. A codemode script's `models.*` calls are
+  counted when the script ends, so a hard budget cannot stop them while the script runs.
 - Markers are parsed from command output. A command could print a forged marker and inflate the meter; it cannot
   reduce what was really spent, which pi's own accounting still records.
 - For code or repositories you do not trust, run pi in a container or VM. Freehand's
