@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatMarker, type MarkerPayload } from "../src/marker.ts";
 import { zero } from "../src/tally.ts";
@@ -39,7 +40,7 @@ describe("activation", () => {
 		expect(process.env.PI_FREEHAND).toBeUndefined();
 	});
 
-	it("turns on with --freehand and exports the mode and depth to children", async () => {
+	it("turns on with --freehand", async () => {
 		const pi = fakePi({ flag: true });
 		await pi.start();
 		const { result, prompt } = await pi.beforeAgentStart();
@@ -47,8 +48,6 @@ describe("activation", () => {
 		expect(prompt).toContain("Tool: bash.");
 		// Only the preamble is set; returning `systemPrompt` would replace pi's sections and other extensions'.
 		expect(result).toBeUndefined();
-		expect(process.env.PI_FREEHAND).toBe("1");
-		expect(process.env.PI_FREEHAND_DEPTH).toBe("1");
 	});
 
 	it("reads its depth from the parent and keeps it across /reload", async () => {
@@ -57,6 +56,60 @@ describe("activation", () => {
 		expect(process.env.PI_FREEHAND_DEPTH).toBe("3");
 		await fakePi().start("reload"); // factory re-runs; env already says 3, depth must stay 2
 		expect(process.env.PI_FREEHAND_DEPTH).toBe("3");
+	});
+});
+
+describe("handing the mode to children (#6)", () => {
+	/** PI_FREEHAND and PI_FREEHAND_DEPTH as a process spawned with this command and the current environment sees them. */
+	const spawned = (command = "") =>
+		execFileSync("bash", ["-c", `${command}\necho "$PI_FREEHAND/$PI_FREEHAND_DEPTH"`], { encoding: "utf8" }).trim();
+
+	/** Run a bash tool call through the extension; returns the command pi would execute. */
+	async function bashCommand(pi: ReturnType<typeof fakePi>, command: string): Promise<string> {
+		const event = { type: "tool_call", toolCallId: "c1", toolName: "bash", input: { command } };
+		expect(await pi.fire("tool_call", event)).toBeUndefined();
+		return event.input.command;
+	}
+
+	it.each([
+		["--freehand", { flag: true }, {}, "1"],
+		["PI_FREEHAND=1", {}, { PI_FREEHAND: "1" }, "1"],
+		["a parent's bash tool", {}, { PI_FREEHAND: "1", PI_FREEHAND_DEPTH: "1" }, "2"],
+	])("turned on by %s, reaches bash commands and no other child process", async (_name, opts, env, depth) => {
+		resetProcess(env);
+		const pi = fakePi(opts);
+		await pi.start();
+		expect(spawned()).toBe(`/${depth}`); // what another extension's spawn() inherits: no mode
+		expect(spawned(await bashCommand(pi, "true"))).toBe(`1/${depth}`);
+		expect(spawned()).toBe(`/${depth}`); // and the bash call did not leak it either
+	});
+
+	it("leaves the command itself intact, and other tools' input alone", async () => {
+		const pi = fakePi({ flag: true });
+		await pi.start();
+		const command = await bashCommand(pi, "# comment\ncat <<'EOF'\nhi $HOME\nEOF\nexit 3");
+		expect(() => execFileSync("bash", ["-c", command])).toThrow(
+			expect.objectContaining({ status: 3, stdout: Buffer.from("hi $HOME\n") }),
+		);
+		const event = { type: "tool_call", toolCallId: "c2", toolName: "mcp__x__run", input: { command: "true" } };
+		await pi.fire("tool_call", event);
+		expect(event.input).toEqual({ command: "true" });
+	});
+
+	it.each(["reload", "new", "resume", "fork"])("PI_FREEHAND=1 stays on across %s", async (reason) => {
+		resetProcess({ PI_FREEHAND: "1" });
+		await fakePi().start();
+		const pi = fakePi(); // the factory re-runs in the same process
+		await pi.start(reason);
+		expect((await pi.beforeAgentStart()).prompt).toContain("Tool: bash.");
+	});
+
+	it("does not turn on in a second session another extension starts in this process", async () => {
+		resetProcess({ PI_FREEHAND: "1" });
+		await fakePi().start();
+		const subagent = fakePi();
+		await subagent.start("startup");
+		expect((await subagent.beforeAgentStart()).prompt).toBeUndefined();
 	});
 });
 

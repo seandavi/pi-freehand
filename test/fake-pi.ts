@@ -39,7 +39,8 @@ const ENV_KEYS = [
 export function resetProcess(env: Record<string, string> = {}): void {
 	for (const k of ENV_KEYS) delete process.env[k];
 	Object.assign(process.env, env);
-	const g = globalThis as { __piFreehandDepth?: number; __piFreehandId?: string };
+	const g = globalThis as { __piFreehandOn?: boolean; __piFreehandDepth?: number; __piFreehandId?: string };
+	delete g.__piFreehandOn;
 	delete g.__piFreehandDepth;
 	delete g.__piFreehandId;
 }

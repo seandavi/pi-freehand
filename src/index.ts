@@ -22,8 +22,12 @@ import { buildPrompt } from "./prompt.ts";
 import { add, sum, type Tally, zero } from "./tally.ts";
 
 // Survives /reload, /new and /fork in the same process, which re-run this factory after
-// process.env has already been bumped for children.
-const G = globalThis as typeof globalThis & { __piFreehandDepth?: number; __piFreehandId?: string };
+// process.env has already been changed: the mode removed, the depth bumped for children.
+const G = globalThis as typeof globalThis & {
+	__piFreehandOn?: boolean;
+	__piFreehandDepth?: number;
+	__piFreehandId?: string;
+};
 
 export default function freehand(pi: ExtensionAPI): void {
 	pi.registerFlag("freehand", {
@@ -99,7 +103,10 @@ export default function freehand(pi: ExtensionAPI): void {
 		});
 	}
 
-	/** Pass what is left of the budget down to children: the bash tool copies process.env at spawn. */
+	/**
+	 * Pass what is left of the budget down to children: the bash tool copies process.env at spawn. Other
+	 * extensions' children see it too, but without PI_FREEHAND it does nothing.
+	 */
 	function updateChildEnv(): void {
 		const r = remaining();
 		if (r.usd !== undefined) process.env.PI_FREEHAND_BUDGET_USD = Math.max(0, r.usd).toFixed(4);
@@ -108,9 +115,14 @@ export default function freehand(pi: ExtensionAPI): void {
 	}
 
 	pi.on("session_start", async (event) => {
-		active = process.env.PI_FREEHAND === "1" || pi.getFlag("freehand") === true;
+		// "startup" with the mode already on is a second session in this process, such as an in-process subagent.
+		const carried = event.reason !== "startup" && G.__piFreehandOn === true;
+		active = process.env.PI_FREEHAND === "1" || pi.getFlag("freehand") === true || carried;
 		if (!active) return;
-		process.env.PI_FREEHAND = "1"; // children inherit the mode
+		G.__piFreehandOn = true;
+		// Every process pi or an extension spawns inherits process.env, but only bash commands should get the
+		// mode (#6): take it out here, and put it back per command in the tool_call handler.
+		delete process.env.PI_FREEHAND;
 
 		G.__piFreehandDepth ??= num(process.env.PI_FREEHAND_DEPTH) ?? 0;
 		G.__piFreehandId ??= randomUUID();
@@ -186,7 +198,12 @@ export default function freehand(pi: ExtensionAPI): void {
 		if (!keeps(cfg.tools, event.toolName)) {
 			return { block: true, reason: `${event.toolName} is outside PI_FREEHAND_TOOLS (${cfg.tools.join(",")}).` };
 		}
-		if (isToolCallEventType("bash", event)) updateChildEnv();
+		if (isToolCallEventType("bash", event)) {
+			updateChildEnv();
+			// Not a `bash` override with a spawnHook: pi keeps one `bash`, so that would displace, or lose to, an
+			// extension that runs it elsewhere (ssh, a sandbox). The input is a copy; the transcript is unchanged.
+			event.input.command = `export PI_FREEHAND=1\n${event.input.command}`;
+		}
 	});
 
 	// Read child markers out of bash output, roll them up, and put the meter on the turn's last result.

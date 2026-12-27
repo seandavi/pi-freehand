@@ -6,6 +6,15 @@ pi shows entries newer than the installed version after an update, so write them
 
 ## [Unreleased]
 
+### Fixed
+
+- **Freehand mode no longer leaks into processes that other extensions start** (#6). Only commands run by the `bash`
+  tool inherit the mode now. Before, a subagent extension's `pi` children, and any other process started during the
+  session, inherited it too, so a subagent lost its declared tools and got Freehand's prompt. This holds for
+  `--freehand`, for `PI_FREEHAND=1`, and at every depth. A `pi` you start yourself with `!` no longer inherits the
+  mode either; use `!pi --freehand`. Freehand's depth and budget limits need the mode, so they no longer apply to
+  other extensions' `pi` runs.
+
 ## [0.2.0] - 2026-12-05
 
 ### Changed

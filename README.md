@@ -81,7 +81,7 @@ Installed, it does nothing until you turn it on. Requires pi â‰¥ 1.8 and Node â‰
 ```bash
 pi --freehand                                   # interactive, Freehand mode
 pi --freehand -p "make the failing test pass"   # headless; ends stdout with a usage marker
-PI_FREEHAND=1 pi                                # same as --freehand; inherited by child processes
+PI_FREEHAND=1 pi                                # same as --freehand
 
 # A budget the meter counts down, passed on to any pi the model starts
 PI_FREEHAND_BUDGET_USD=5 pi --freehand
@@ -163,9 +163,11 @@ works in pi too, but by default the parent has no idea what the child spent. pi-
   <img src="docs/assets/rollup.svg" width="860" alt="A parent pi at depth 0 runs pi -p through bash, which may run another. Environment flows down at spawn: PI_FREEHAND=1, depth plus one, and the budget left. Each child prints a [freehand:usage] marker that flows back up through bash output; the parent swaps it for a one-line summary, adds it to its meter, and records it in pi's usage totals.">
 </p>
 
-1. **Down, at spawn.** The bash tool copies `process.env`. The parent sets `PI_FREEHAND=1`,
-   `PI_FREEHAND_DEPTH=<its depth + 1>` and whatever is left of each budget, so a child starts in the same mode,
-   knows its depth and gets the remaining budget.
+1. **Down, at spawn.** The parent puts `export PI_FREEHAND=1` in front of each `bash` command, and keeps
+   `PI_FREEHAND_DEPTH=<its depth + 1>` and whatever is left of each budget in its environment, which the bash tool
+   copies. A child starts in the same mode, knows its depth and gets the remaining budget. **Only `bash` commands
+   get the mode.** Processes that other extensions start, such as a subagent extension's `pi` runs, do not, so they
+   keep their own tools and prompt.
 2. **Up, through bash output.** A child in print mode (`pi -p`) appends one line to stdout after its final answer:
 
    ```text
@@ -192,11 +194,13 @@ depth without double counting.
 
 ## Configuration
 
-Everything is set through the environment, so it reaches child processes without extra plumbing.
+Everything is set through the environment, so it reaches child processes without extra plumbing. The mode itself is
+passed on only to `bash` commands (see [Nested runs](#nested-runs-and-usage-roll-up)); the other variables do nothing
+without it.
 
 | Variable                           | Default      | Meaning                                                                                                                                                        |
 | ---------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PI_FREEHAND=1`                    | unset        | Turn the mode on. `--freehand` sets it, so children inherit the mode.                                                                                          |
+| `PI_FREEHAND=1`                    | unset        | Turn the mode on, like `--freehand`. Either way, `pi` runs started from `bash` inherit the mode.                                                               |
 | `PI_FREEHAND_TOOLS`                | bash and MCP | The tools the mask keeps: names or `*` patterns, comma-separated. Only `+name` entries: added to the default. See [Tools](#tools).                             |
 | `PI_FREEHAND_DEPTH`                | `0`          | Set by the parent for each child; you normally leave it alone.                                                                                                 |
 | `PI_FREEHAND_MAX_DEPTH`            | unset        | A process deeper than this refuses every tool call. `1` allows one level of children.                                                                          |
@@ -249,8 +253,9 @@ Freehand mode removes guardrails on purpose. Read this before you turn it on.
 - The model runs shell commands **with your permissions**: your files, network, credentials and environment.
 - Your MCP servers stay reachable by default, with whatever access they have. `PI_FREEHAND_TOOLS=bash` or `--no-mcp`
   leaves only bash.
-- Children inherit the mode **and** your environment, including any API keys. Set `PI_FREEHAND_MAX_DEPTH` to bound
+- Children started from `bash` inherit the mode **and** your environment, including any API keys. Set `PI_FREEHAND_MAX_DEPTH` to bound
   how deep that goes, and `PI_FREEHAND_BUDGET_HARD=1` with a budget to bound what it spends.
+- These limits need the mode, so they do not bound `pi` runs that other extensions start.
 - Budgets are checked before each tool call, not during a model response, and a child only learns of the budget at
   spawn. Expect to overshoot by up to one turn per running process.
 - Markers are parsed from command output. A command could print a forged marker and inflate the meter; it cannot
